@@ -2,28 +2,31 @@ package pay.security;
 
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.security.SecureRandom;
+import java.security.Security;
+import org.bouncycastle.jcajce.spec.MLKEMParameterSpec;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.springframework.stereotype.Component;
 
-/**
- * Supplies the acquirer's key material used for session key transport.
- *
- * The acquirer publishes its public key through the partner directory. The
- * private half exists here only so the sandbox can complete a round trip
- * without a live counterparty.
- */
 @Component
 public class PartnerKeyProvider {
+
+    public static final String KEY_TYPE = "ML_KEM_768_PUBLIC_KEY";
 
     private final KeyPair acquirerKeyPair;
 
     public PartnerKeyProvider() {
         try {
-            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-            generator.initialize(2048);
-            this.acquirerKeyPair = generator.generateKeyPair();
+            if (Security.getProvider("BC") == null) {
+                Security.addProvider(new BouncyCastleProvider());
+            }
+            KeyPairGenerator kpg = KeyPairGenerator.getInstance("ML-KEM", "BC");
+            kpg.initialize(MLKEMParameterSpec.ml_kem_768, new SecureRandom());
+            this.acquirerKeyPair = kpg.generateKeyPair();
         } catch (Exception e) {
-            throw new IllegalStateException("cannot initialise acquirer key material", e);
+            throw new IllegalStateException("Failed to initialize ML-KEM-768 key pair", e);
         }
     }
 
@@ -31,12 +34,11 @@ public class PartnerKeyProvider {
         return acquirerKeyPair.getPublic();
     }
 
-    public java.security.PrivateKey acquirerPrivateKey() {
+    public PrivateKey acquirerPrivateKey() {
         return acquirerKeyPair.getPrivate();
     }
 
-    /** Identifies the key type presented during the handshake. */
     public String keyType() {
-        return "RSA_PUBLIC_KEY";
+        return KEY_TYPE;
     }
 }
