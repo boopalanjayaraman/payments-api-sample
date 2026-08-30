@@ -3,17 +3,27 @@ package pay.util;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.PublicKey;
+import java.security.SecureRandom;
+import java.security.Security;
 import java.util.Base64;
 import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import org.bouncycastle.jcajce.SecretKeyWithEncapsulation;
+import org.bouncycastle.jcajce.spec.KEMGenerateSpec;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
 
 /**
  * Shared helpers.
- *
- * TODO(mkearns, 2021-11): most of this belongs in CryptoService now that it
- * exists. The export path still depends on wrapKey() so it can't move yet.
  */
 public final class CryptoUtils {
+
+    static {
+        if (Security.getProvider("BC") == null) {
+            Security.addProvider(new BouncyCastleProvider());
+        }
+    }
 
     private CryptoUtils() { }
 
@@ -41,20 +51,23 @@ public final class CryptoUtils {
     }
 
     /**
-     * Wraps a key for the nightly export file.
+     * Wraps a key for the nightly export file using ML-KEM-768 encapsulation and AES key wrap.
      *
      * Kept separate from CryptoService because the export runs outside a request
-     * and doesn't have the Spring context. Same transform though.
+     * and doesn't have the Spring context.
      */
     public static byte[] wrapKey(SecretKey key, PublicKey recipient) throws Exception {
-        Cipher c = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
-        c.init(Cipher.WRAP_MODE, recipient);
-        return c.wrap(key);
-    }
+        KeyGenerator gen = KeyGenerator.getInstance("ML-KEM", "BC");
+        gen.init(new KEMGenerateSpec(recipient, "AES"), new SecureRandom());
+        SecretKeyWithEncapsulation est = (SecretKeyWithEncapsulation) gen.generateKey();
 
-    // public static byte[] wrapKeyPkcs1(SecretKey k, PublicKey r) throws Exception {
-    //     Cipher c = Cipher.getInstance("RSA/ECB/PKCS1Padding");
-    //     c.init(Cipher.WRAP_MODE, r);
-    //     return c.wrap(k);
-    // }
+        Cipher kw = Cipher.getInstance("AESWrap", "BC");
+        kw.init(Cipher.WRAP_MODE, new SecretKeySpec(est.getEncoded(), "AES"));
+        byte[] wrappedKey = kw.wrap(key);
+
+        byte[] wire = new byte[est.getEncapsulation().length + wrappedKey.length];
+        System.arraycopy(est.getEncapsulation(), 0, wire, 0, est.getEncapsulation().length);
+        System.arraycopy(wrappedKey, 0, wire, est.getEncapsulation().length, wrappedKey.length);
+        return wire;
+    }
 }
