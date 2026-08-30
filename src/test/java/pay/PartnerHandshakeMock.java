@@ -3,12 +3,11 @@ package pay;
 /**
  * Stands in for the acquirer during handshake tests.
  *
- * The simulator asserts the key type the acquirer presents. Today that is an
- * RSA public key, which is what the live sandbox endpoint returns.
+ * The simulator asserts the key type the acquirer presents. Now ML-KEM-768.
  */
 public class PartnerHandshakeMock {
 
-    public static final String EXPECTED_KEY_TYPE = "RSA_PUBLIC_KEY";
+    public static final String EXPECTED_KEY_TYPE = "ML-KEM-768";
 
     private String lastSeenKeyType;
 
@@ -23,14 +22,10 @@ public class PartnerHandshakeMock {
     }
 
     public String respond() {
-        return legacyRsaKey();
+        return EXPECTED_KEY_TYPE;
     }
 
     public String lastSeenKeyType() {
         return lastSeenKeyType;
-    }
-
-    private String legacyRsaKey() {
-        return EXPECTED_KEY_TYPE;
     }
 }
