@@ -3,6 +3,10 @@ package pay.security;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PublicKey;
+import java.security.SecureRandom;
+import java.security.Security;
+import org.bouncycastle.jcajce.spec.MLKEMParameterSpec;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,8 +23,11 @@ public class PartnerKeyProvider {
 
     public PartnerKeyProvider() {
         try {
-            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-            generator.initialize(2048);
+            if (Security.getProvider("BC") == null) {
+                Security.addProvider(new BouncyCastleProvider());
+            }
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("ML-KEM", "BC");
+            generator.initialize(MLKEMParameterSpec.ml_kem_768, new SecureRandom());
             this.acquirerKeyPair = generator.generateKeyPair();
         } catch (Exception e) {
             throw new IllegalStateException("cannot initialise acquirer key material", e);
@@ -37,6 +44,6 @@ public class PartnerKeyProvider {
 
     /** Identifies the key type presented during the handshake. */
     public String keyType() {
-        return "RSA_PUBLIC_KEY";
+        return "ML_KEM_768_PUBLIC_KEY";
     }
 }
